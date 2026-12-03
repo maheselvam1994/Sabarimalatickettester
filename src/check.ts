@@ -8,9 +8,9 @@ const INSPECT = process.argv.includes('--inspect');
 const HEADED = process.env.HEADED === '1';
 const MANUAL_NAV = process.env.MANUAL_NAV === '1';
 const REPORT_NO_SLOTS = process.argv.includes('--manual') || MANUAL_NAV || process.env.REPORT_NO_SLOTS === '1';
-const URL_ = process.env.TARGET_URL ?? 'https://sabarimalaonline.org/#/login';
-const START = process.env.WATCH_START ?? '2027-01-10';
-const END = process.env.WATCH_END ?? '2027-01-15';
+const URL_ = process.env.TARGET_URL || 'https://sabarimalaonline.org/#/login';
+const START = process.env.WATCH_START || '2027-01-10';
+const END = process.env.WATCH_END || '2027-01-15';
 const STATE_FILE = '.state/last.json';
 const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 
