@@ -2,7 +2,7 @@ name: check-tickets
 
 on:
   # Scheduled runs disabled: the portal blocks GitHub-hosted runners (HTTP 403/405).
-  # The 5-minute checks and the 8 PM IST update run on a local Mac via launchd (see README).
+  # The periodic checks and the 8 PM IST update run on a local Mac via launchd (see README).
   workflow_dispatch:
 
 permissions:
@@ -34,12 +34,12 @@ jobs:
 
       - name: Check calendar
         env:
+          HEADED: '0'
           PORTAL_USERNAME: ${{ secrets.PORTAL_USERNAME }}
           PORTAL_PASSWORD: ${{ secrets.PORTAL_PASSWORD }}
           TEXTMEBOT_APIKEY: ${{ secrets.TEXTMEBOT_APIKEY }}
           NOTIFY_NUMBERS: ${{ secrets.NOTIFY_NUMBERS }}
           TARGET_URL: ${{ secrets.TARGET_URL }}
-          REPORT_NO_SLOTS: ${{ (github.event_name == 'workflow_dispatch' || github.event.schedule == '30 14 * * *') && '1' || '0' }}
           WATCH_START: '2027-01-10'
           WATCH_END: '2027-01-15'
         run: npm run check

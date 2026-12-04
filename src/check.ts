@@ -5,9 +5,10 @@ import { chromium, type Page } from 'playwright';
 import { notify } from './notify.js';
 
 const INSPECT = process.argv.includes('--inspect');
-const HEADED = process.env.HEADED === '1';
+const MANUAL = process.argv.includes('--manual');
+const HEADED = (process.env.HEADED || (MANUAL ? '1' : '0')) === '1';
 const MANUAL_NAV = process.env.MANUAL_NAV === '1';
-const REPORT_NO_SLOTS = process.argv.includes('--manual') || MANUAL_NAV || process.env.REPORT_NO_SLOTS === '1';
+const REPORT_NO_SLOTS = MANUAL || MANUAL_NAV || process.env.REPORT_NO_SLOTS === '1';
 const URL_ = process.env.TARGET_URL || 'https://sabarimalaonline.org/#/login';
 const START = process.env.WATCH_START || '2027-01-10';
 const END = process.env.WATCH_END || '2027-01-15';
@@ -145,7 +146,7 @@ async function readCells(page: Page): Promise<Cell[]> {
 async function main() {
   const browser = await chromium.launch({
     headless: !HEADED,
-    // Background (launchd) runs keep the window off-screen so it doesn't steal focus every 5 minutes.
+    // Background runs keep the window off-screen so it doesn't steal focus.
     args: process.env.OFFSCREEN === '1' ? ['--window-position=-2400,-2400'] : [],
   });
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();

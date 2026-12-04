@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "inspect": "tsx src/check.ts --inspect",
-    "check:local": "tsx src/check.ts --manual",
-    "check": "tsx src/check.ts",
+    "check:local": "npm run check --",
+    "check": "tsx src/check.ts --manual",
+    "check:scheduled": "tsx src/check.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
