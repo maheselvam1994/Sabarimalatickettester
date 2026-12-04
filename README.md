@@ -24,6 +24,6 @@ Limits: the portal may block cloud IPs (HTTP 403) or require OTP/CAPTCHA; the sc
 
 ## Local background mode (what actually runs)
 The portal blocks GitHub-hosted runners (HTTP 403/405), so scheduled GitHub runs are disabled.
-`scripts/run-check.sh` runs via launchd on the Mac: every 5 minutes (alerts only when a date is green)
+`scripts/run-check.sh` runs via launchd on the Mac: every 15 minutes (alerts only when a date is green)
 and daily at 20:00 (a "No slots open" confirmation). Logs: `~/Library/Logs/sabarimala-checker.log`.
 Stop: `launchctl bootout gui/$(id -u)/com.sabarimala.check` (and `.daily`). The Mac must be on and logged in.
