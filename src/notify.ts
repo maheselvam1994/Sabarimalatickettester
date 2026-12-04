@@ -12,22 +12,36 @@ export function normalizeIndianNumber(raw: string): string {
 export async function notify(text: string, opts: { urgent?: boolean } = {}): Promise<void> {
   if (opts.urgent) text = `🚨🚨 HIGH PRIORITY 🚨🚨\n${text}`;
   const apikey = process.env.TEXTMEBOT_APIKEY;
-  const numbers = (process.env.NOTIFY_NUMBERS ?? '')
-    .split(',')
-    .map((n) => n.trim())
-    .filter(Boolean)
-    .map(normalizeIndianNumber);
+  const numbers = [
+    ...new Set(
+      (process.env.NOTIFY_NUMBERS ?? '')
+        .split(',')
+        .map((n) => n.trim())
+        .filter(Boolean)
+        .map(normalizeIndianNumber),
+    ),
+  ]; // de-duplicated: the same number twice would be sent twice and hit rate limits
   if (!apikey || numbers.length === 0) {
     throw new Error('TEXTMEBOT_APIKEY / NOTIFY_NUMBERS not set');
   }
-  for (const recipient of numbers) {
+  const failed: string[] = [];
+  for (const [i, recipient] of numbers.entries()) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 6_000)); // TextMeBot rejects rapid back-to-back sends
     const u = new URL('https://api.textmebot.com/send.php');
     u.searchParams.set('recipient', recipient);
     u.searchParams.set('apikey', apikey);
     u.searchParams.set('text', text);
-    const res = await fetch(u, { signal: AbortSignal.timeout(20_000) });
-    // Log only the status, never the URL (it contains the key and number).
-    console.log(`notify: recipient ending ${recipient.slice(-3)} -> HTTP ${res.status}`);
-    if (!res.ok) throw new Error(`textmebot returned HTTP ${res.status}`);
+    try {
+      const res = await fetch(u, { signal: AbortSignal.timeout(20_000) });
+      const body = (await res.text()).replace(/<[^>]*>/g, ' ').replace(/\d{6,}/g, '#').replace(/\s+/g, ' ').trim().slice(0, 160);
+      // Never log the URL (it has the key and number); response text has digits masked.
+      console.log(`notify: recipient ending ${recipient.slice(-3)} -> HTTP ${res.status} ${res.ok ? '' : body}`);
+      if (!res.ok) failed.push(recipient.slice(-3));
+    } catch {
+      console.log(`notify: recipient ending ${recipient.slice(-3)} -> request failed`);
+      failed.push(recipient.slice(-3));
+    }
   }
+  // Every number is attempted; report failures only after all have been tried.
+  if (failed.length > 0) throw new Error(`textmebot failed for recipient(s) ending ${failed.join(', ')}`);
 }
