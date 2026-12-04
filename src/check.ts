@@ -211,7 +211,8 @@ async function main() {
 main().catch(async (e) => {
   const msg = e instanceof Error ? e.message : String(e);
   // On report runs (manual / daily 8 PM), tell the user the checker itself failed instead of staying silent.
-  if (REPORT_NO_SLOTS) await notify(`Sabarimala checker FAILED: ${msg}`).catch(() => {});
+  // Skip when the failure was WhatsApp delivery itself: a second send would only hit TextMeBot's rate limit.
+  if (REPORT_NO_SLOTS && !msg.startsWith('textmebot')) await notify(`Sabarimala checker FAILED: ${msg}`).catch(() => {});
   console.error(`ERROR: ${msg}`);
   process.exit(1);
 });
