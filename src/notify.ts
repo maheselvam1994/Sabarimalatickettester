@@ -35,7 +35,7 @@ export async function notify(text: string, opts: { urgent?: boolean } = {}): Pro
       const res = await fetch(u, { signal: AbortSignal.timeout(20_000) });
       const body = (await res.text()).replace(/<[^>]*>/g, ' ').replace(/\d{6,}/g, '#').replace(/\s+/g, ' ').trim().slice(0, 160);
       // Never log the URL (it has the key and number); response text has digits masked.
-      console.log(`notify: recipient ending ${recipient.slice(-3)} -> HTTP ${res.status} ${res.ok ? '' : body}`);
+      console.log(`notify: recipient ending ${recipient.slice(-3)} -> HTTP ${res.status} ${body}`);
       if (!res.ok) failed.push(recipient.slice(-3));
     } catch {
       console.log(`notify: recipient ending ${recipient.slice(-3)} -> request failed`);
