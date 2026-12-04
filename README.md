@@ -21,3 +21,9 @@ so this code never prints personal data, and no screenshots are uploaded.
 Scheduled checks send alerts for newly green dates.
 
 Limits: the portal may block cloud IPs (HTTP 403) or require OTP/CAPTCHA; the script stops rather than bypass them.
+
+## Local background mode (what actually runs)
+The portal blocks GitHub-hosted runners (HTTP 403/405), so scheduled GitHub runs are disabled.
+`scripts/run-check.sh` runs via launchd on the Mac: every 5 minutes (alerts only when a date is green)
+and daily at 20:00 (a "No slots open" confirmation). Logs: `~/Library/Logs/sabarimala-checker.log`.
+Stop: `launchctl bootout gui/$(id -u)/com.sabarimala.check` (and `.daily`). The Mac must be on and logged in.

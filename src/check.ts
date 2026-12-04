@@ -143,7 +143,11 @@ async function readCells(page: Page): Promise<Cell[]> {
 }
 
 async function main() {
-  const browser = await chromium.launch({ headless: !HEADED });
+  const browser = await chromium.launch({
+    headless: !HEADED,
+    // Background (launchd) runs keep the window off-screen so it doesn't steal focus every 5 minutes.
+    args: process.env.OFFSCREEN === '1' ? ['--window-position=-2400,-2400'] : [],
+  });
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
   try {
     log('opening portal and logging in...');
