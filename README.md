@@ -1,8 +1,17 @@
 # Sabarimala slot checker
 
 Opens the Virtual-Q calendar and sends a WhatsApp message via TextMeBot when a date in
-`WATCH_START..WATCH_END` (default 10–15 Jan 2027) turns green, as a HIGH PRIORITY message. Manual checks also send “No slots open (no green dates)”
+4–5 Jan 2027 or `WATCH_START..WATCH_END` (default 10–15 Jan 2027) turns green, as a HIGH PRIORITY message. Manual checks also send “No slots open (no green dates)”
 each time the entire watched range is verified and no date is available.
+
+The checker also attempts a Pamba booking for four saved pilgrims when 4 or 5 January
+is green, using `BOOKING_PORTAL_USERNAME` and `BOOKING_PORTAL_PASSWORD`. The portal
+requires a separate nominee for each pilgrim. Set `BOOKING_NOMINEES` to a JSON object
+mapping each exact saved pilgrim name to an object with `name`, `age`, and
+`relationship` (the portal uses `Spouse` for a wife). The checker alerts and stops
+booking if any nominee is missing. It reports when it clicks Proceed and asks the user
+to verify the portal confirmation. Once wishlist submission is attempted, a local
+`.state/booking-attempt.json` file prevents automatic duplicate submissions.
 
 ## Local test
 1. `npm install && npx playwright install chromium`

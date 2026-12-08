@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import readline from 'node:readline/promises';
 import { chromium, type Page } from 'playwright';
 import { notify } from './notify.js';
+import { bookAvailableDate } from './booking.js';
 
 const INSPECT = process.argv.includes('--inspect');
 const MANUAL = process.argv.includes('--manual');
@@ -12,6 +13,7 @@ const REPORT_NO_SLOTS = MANUAL || MANUAL_NAV || process.env.REPORT_NO_SLOTS === 
 const URL_ = process.env.TARGET_URL || 'https://sabarimalaonline.org/#/login';
 const START = process.env.WATCH_START || '2027-01-10';
 const END = process.env.WATCH_END || '2027-01-15';
+const EXTRA_DATES = ['2027-01-04', '2027-01-05'];
 const STATE_FILE = '.state/last.json';
 const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 
@@ -23,9 +25,7 @@ function die(msg: string): never {
   throw new Error(msg); // handled once at the bottom so failures can be reported
 }
 
-async function login(page: Page) {
-  const user = process.env.PORTAL_USERNAME;
-  const pass = process.env.PORTAL_PASSWORD;
+async function login(page: Page, user = process.env.PORTAL_USERNAME, pass = process.env.PORTAL_PASSWORD) {
   if (!user || !pass) die('PORTAL_USERNAME / PORTAL_PASSWORD not set');
 
   const resp = await page.goto(URL_, { waitUntil: 'domcontentloaded', timeout: 45_000 });
@@ -55,14 +55,18 @@ async function login(page: Page) {
     .catch(() => false);
   const stillOnLogin = await pwd.isVisible().catch(() => false);
   if (needsHuman || stillOnLogin) {
+    await notify('Sabarimala: login needs your attention. Complete the OTP or CAPTCHA in the browser window.', { urgent: true }).catch(() => {});
     if (!HEADED) die('login needs OTP/CAPTCHA or was rejected; cannot continue unattended');
-    console.log('Complete the OTP/CAPTCHA in the browser window (waiting up to 3 minutes)...');
-    await pwd.waitFor({ state: 'hidden', timeout: 180_000 }).catch(() => die('login not completed'));
+    const session = await page.context().newCDPSession(page);
+    const window = await session.send('Browser.getWindowForTarget');
+    await session.send('Browser.setWindowBounds', { windowId: window.windowId, bounds: { left: 50, top: 50, width: 1366, height: 900 } });
+    await page.waitForURL((url) => !/login/i.test(url.hash), { timeout: 180_000 }).catch(() => die('login not completed'));
+    await session.detach();
   }
 }
 
-async function goToCalendar(page: Page) {
-  if (MANUAL_NAV) {
+async function goToCalendar(page: Page, manual = MANUAL_NAV) {
+  if (manual) {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     log('MANUAL_NAV=1: the script is WAITING for you.');
     await rl.question('Open Virtual-Q and click Select Date, then press Enter here... ');
@@ -176,33 +180,61 @@ async function main() {
     if (!validDate(date, START) || !validDate(end, END) || date > end) {
       die('WATCH_START and WATCH_END must be valid dates in ascending YYYY-MM-DD order');
     }
-    const greens: string[] = [];
-    let cells: Cell[] = [];
+    const watchedDates = [...EXTRA_DATES];
     while (date <= end) {
-      const year = date.getUTCFullYear();
-      const month = date.getUTCMonth();
-      const day = date.getUTCDate();
-      if (cells.length === 0 || day === 1) {
+      watchedDates.push(date.toISOString().slice(0, 10));
+      date.setUTCDate(date.getUTCDate() + 1);
+    }
+    const uniqueDates = [...new Set(watchedDates)].sort();
+    const greens: string[] = [];
+    let currentMonth = '';
+    let cells: Cell[] = [];
+    for (const iso of uniqueDates) {
+      const target = new Date(`${iso}T00:00:00Z`);
+      const year = target.getUTCFullYear();
+      const month = target.getUTCMonth();
+      const day = target.getUTCDate();
+      const monthKey = `${year}-${month}`;
+      if (monthKey !== currentMonth) {
         await showTargetMonth(page, year, month);
         cells = await readCells(page);
+        currentMonth = monthKey;
       }
-      const iso = date.toISOString().slice(0, 10);
       const matches = cells.filter((cell) => cell.day === day);
       if (matches.length !== 1) die(`could not verify calendar date ${iso} (run npm run inspect)`);
       if (matches[0].green && !matches[0].disabled) greens.push(iso);
-      date.setUTCDate(day + 1);
     }
-    console.log(`Watching ${START}..${END}: ${greens.length} green date(s): ${greens.join(', ') || 'none'}`);
+    console.log(`Watching ${EXTRA_DATES.join(', ')} and ${START}..${END}: ${greens.length} green date(s): ${greens.join(', ') || 'none'}`);
 
     const prev: string[] = fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')).greens ?? [] : [];
     const fresh = greens.filter((d) => !prev.includes(d));
-    if (fresh.length > 0) {
-      await notify(`Sabarimala: SLOT OPEN (green) for ${fresh.join(', ')}. BOOK NOW: https://sabarimalaonline.org`, { urgent: true });
-    } else if (REPORT_NO_SLOTS && greens.length === 0) {
-      await notify(`Sabarimala: No slots open (no green dates) for ${START} to ${END}.`);
+    let notificationSent = true;
+    try {
+      if (fresh.length > 0) {
+        await notify(`Sabarimala: SLOT OPEN (green) for ${greens.join(', ')}. BOOK NOW: https://sabarimalaonline.org`, { urgent: true });
+      } else if (REPORT_NO_SLOTS && greens.length === 0) {
+        await notify(`Sabarimala: No slots open (no green dates) for ${EXTRA_DATES.join(', ')} and ${START} to ${END}.`);
+      }
+    } catch (error) {
+      notificationSent = false;
+      console.error('Availability notification failed:', error instanceof Error ? error.message : String(error));
     }
     fs.mkdirSync('.state', { recursive: true });
-    fs.writeFileSync(STATE_FILE, JSON.stringify({ greens, at: new Date().toISOString() }));
+    if (notificationSent) fs.writeFileSync(STATE_FILE, JSON.stringify({ greens, at: new Date().toISOString() }));
+    const bookingDates = EXTRA_DATES.filter((date) => greens.includes(date));
+    if (bookingDates.length > 0) {
+      try {
+        await bookAvailableDate(browser, bookingDates, {
+          login: (bookingPage, user, pass) => login(bookingPage, user, pass),
+          goToCalendar: (bookingPage) => goToCalendar(bookingPage, false),
+          showTargetMonth,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error('Booking could not finish:', message);
+        await notify(`Sabarimala: automatic booking needs attention. ${message}`, { urgent: true }).catch(() => {});
+      }
+    }
   } finally {
     await browser.close();
   }
