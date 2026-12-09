@@ -13,6 +13,20 @@ booking if any nominee is missing. It reports when it clicks Proceed and asks th
 to verify the portal confirmation. Once wishlist submission is attempted, a local
 `.state/booking-attempt.json` file prevents automatic duplicate submissions.
 
+## Local WhatsApp alerts
+
+Run `npm install`, then run `npm run whatsapp:setup` on the machine that runs the
+checker. Scan the QR code in the Chrome window using WhatsApp > Linked Devices.
+After the link succeeds, set `NOTIFY_PROVIDER=whatsapp-web` and the existing
+`NOTIFY_NUMBERS` in that machine's `.env`. The linked session stays under
+`.wwebjs_auth/` on that machine and is excluded from Git. If WhatsApp asks for a
+new link, run the setup command again. Set `WHATSAPP_CHROME_PATH` if Chrome is
+installed in a nonstandard location.
+
+The library uses an unofficial WhatsApp Web integration, which can be disconnected
+or restricted by WhatsApp. Availability and booking messages are sent through the
+linked account. The machine must be on and connected to the internet.
+
 ## Local test
 1. `npm install && npx playwright install chromium`
 2. `cp .env.example .env` and fill it in (`.env` is git-ignored).

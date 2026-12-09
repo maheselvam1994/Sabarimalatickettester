@@ -8,11 +8,13 @@
     "check:local": "npm run check --",
     "check": "tsx src/check.ts --manual",
     "check:scheduled": "tsx src/check.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "whatsapp:setup": "tsx src/whatsapp-setup.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
-    "playwright": "^1.49.0"
+    "playwright": "^1.49.0",
+    "whatsapp-web.js": "^1.34.8"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
