@@ -1,5 +1,3 @@
-import { sendWhatsApp } from './whatsapp.js';
-
 // Indian numbers: accepts "7904022198", "07904022198", "91 79040 22198", "+91-7904022198", "0091..." -> "+917904022198".
 export function normalizeIndianNumber(raw: string): string {
   let d = raw.replace(/[^\d]/g, '');
@@ -23,12 +21,7 @@ export async function notify(text: string, opts: { urgent?: boolean } = {}): Pro
         .map(normalizeIndianNumber),
     ),
   ]; // de-duplicated: the same number twice would be sent twice and hit rate limits
-  if (numbers.length === 0) throw new Error('NOTIFY_NUMBERS not set');
-  if (process.env.NOTIFY_PROVIDER === 'whatsapp-web') {
-    await sendWhatsApp(text, numbers);
-    return;
-  }
-  if (!apikey) {
+  if (!apikey || numbers.length === 0) {
     throw new Error('TEXTMEBOT_APIKEY / NOTIFY_NUMBERS not set');
   }
   const failed: string[] = [];

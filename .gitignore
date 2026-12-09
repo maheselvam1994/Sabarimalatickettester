@@ -3,7 +3,3 @@ node_modules/
 .state/
 artifacts/
 *.log
-
-# WhatsApp linked-device session
-.wwebjs_auth/
-.wwebjs_cache/
