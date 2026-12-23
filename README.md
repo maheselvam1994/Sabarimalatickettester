@@ -63,3 +63,12 @@ launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.sabarimala.ch
 ```
 
 Automatic checks run while the Mac is on and you’re logged in.
+
+## Human verification / saved session
+- After a successful login the cookies are saved in `.session/` (git-ignored), so later runs skip the login.
+  This means far fewer logins and fewer human-verification prompts.
+- If the portal asks for human verification, you get a WhatsApp alert and the window comes on-screen for 3 minutes.
+  Scheduled runs then **pause for 3 hours** (`VERIFY_PAUSE_MINUTES`) instead of logging in again.
+  `npm run check` (manual) always tries immediately; a successful login ends the pause.
+- To forget the saved login and any pause: `npm run reset-session`.
+- Keep the schedule at 10-15 minutes; a 1-minute interval is what triggers the prompts.

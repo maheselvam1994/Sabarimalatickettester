@@ -15,6 +15,9 @@ const START = process.env.WATCH_START || '2027-01-10';
 const END = process.env.WATCH_END || '2027-01-15';
 const EXTRA_DATES = ['2027-01-04', '2027-01-05'];
 const STATE_FILE = '.state/last.json';
+const SESSION_FILE = '.session/storage.json'; // saved cookies so we log in rarely (git-ignored)
+const VERIFY_FILE = '.state/verify.json';      // set when the portal asked for human verification
+const PAUSE_MIN = Number(process.env.VERIFY_PAUSE_MINUTES || 180);
 const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 
 type Cell = { day: number; color: string; green: boolean; disabled: boolean };
@@ -25,13 +28,26 @@ function die(msg: string): never {
   throw new Error(msg); // handled once at the bottom so failures can be reported
 }
 
-async function login(page: Page, user = process.env.PORTAL_USERNAME, pass = process.env.PORTAL_PASSWORD) {
+async function login(page: Page, user = process.env.PORTAL_USERNAME, pass = process.env.PORTAL_PASSWORD, reuse = false) {
   if (!user || !pass) die('PORTAL_USERNAME / PORTAL_PASSWORD not set');
+
+  // A saved session means no new login (fewer logins -> fewer human-verification prompts).
+  if (reuse && new URL(URL_).hostname === 'sabarimalaonline.org') {
+    const r = await page.goto(new URL('/#/darshan', URL_).href, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    if (r && r.status() >= 400) die(`site returned HTTP ${r.status()} (likely geo/bot blocked from this network)`);
+    const ok = await page.locator('mat-datepicker-toggle button').first()
+      .waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
+    if (ok) { log('reusing saved session (no login needed)'); return; }
+    log('saved session expired; logging in again');
+    await page.context().clearCookies();
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }).catch(() => {});
+  }
 
   const resp = await page.goto(URL_, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   if (resp && resp.status() >= 400) {
     die(`site returned HTTP ${resp.status()} (likely geo/bot blocked from this network)`);
   }
+  if (reuse) await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
   const pwd = page.locator('input[type="password"]').first();
   await pwd.waitFor({ state: 'visible', timeout: 30_000 });
   const userInput = page
@@ -49,12 +65,15 @@ async function login(page: Page, user = process.env.PORTAL_USERNAME, pass = proc
 
   // Never try to defeat OTP/CAPTCHA. Locally you can complete it by hand; in the cloud we stop.
   const needsHuman = await page
-    .getByText(/otp|captcha|verification code|i'?m not a robot/i)
+    .getByText(/otp|captcha|verification code|human verification|verify (that )?you('| a)re (a )?human|are you human|i'?m not a robot/i)
     .first()
     .isVisible()
     .catch(() => false);
   const stillOnLogin = await pwd.isVisible().catch(() => false);
   if (needsHuman || stillOnLogin) {
+    // Remember it: scheduled runs then pause instead of logging in again every few minutes.
+    fs.mkdirSync('.state', { recursive: true });
+    fs.writeFileSync(VERIFY_FILE, JSON.stringify({ at: new Date().toISOString() }));
     await notify('Sabarimala: login needs your attention. Complete the OTP or CAPTCHA in the browser window.', { urgent: true }).catch(() => {});
     if (!HEADED) die('login needs OTP/CAPTCHA or was rejected; cannot continue unattended');
     const session = await page.context().newCDPSession(page);
@@ -147,19 +166,41 @@ async function readCells(page: Page): Promise<Cell[]> {
   });
 }
 
+function pausedForVerification(): boolean {
+  if (MANUAL || INSPECT || !fs.existsSync(VERIFY_FILE)) return false; // manual runs always try
+  try {
+    const at = Date.parse(JSON.parse(fs.readFileSync(VERIFY_FILE, 'utf8')).at);
+    const left = PAUSE_MIN - (Date.now() - at) / 60_000;
+    if (left > 0) {
+      log(`paused: portal asked for human verification; next attempt in ~${Math.ceil(left)} min (or run: npm run check)`);
+      return true;
+    }
+  } catch { /* unreadable marker: ignore it */ }
+  return false;
+}
+
 async function main() {
+  if (pausedForVerification()) return;
   const browser = await chromium.launch({
     headless: !HEADED,
     // Background runs keep the window off-screen so it doesn't steal focus.
     args: process.env.OFFSCREEN === '1' ? ['--window-position=-2400,-2400'] : [],
   });
-  const page = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
+  let storageState: string | undefined;
+  try {
+    if (fs.existsSync(SESSION_FILE)) { JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8')); storageState = SESSION_FILE; }
+  } catch { /* corrupt session file: start fresh */ }
+  const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, storageState });
+  const page = await context.newPage();
   try {
     log('opening portal and logging in...');
-    await login(page);
+    await login(page, undefined, undefined, !!storageState);
     log('opening Virtual-Q calendar...');
     await goToCalendar(page);
     log('calendar open, reading dates...');
+    fs.mkdirSync('.session', { recursive: true });
+    await context.storageState({ path: SESSION_FILE }).catch(() => {});
+    fs.rmSync(VERIFY_FILE, { force: true }); // a working login clears any verification pause
 
     if (INSPECT) {
       fs.mkdirSync('artifacts', { recursive: true });

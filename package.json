@@ -8,6 +8,7 @@
     "check:local": "npm run check --",
     "check": "tsx src/check.ts --manual",
     "check:scheduled": "tsx src/check.ts",
+    "reset-session": "node scripts/reset-session.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
