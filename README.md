@@ -70,5 +70,6 @@ Automatic checks run while the Mac is on and you’re logged in.
 - If the portal asks for human verification, you get a WhatsApp alert and the window comes on-screen for 3 minutes.
   Scheduled runs then **pause for 3 hours** (`VERIFY_PAUSE_MINUTES`) instead of logging in again.
   `npm run check` (manual) always tries immediately; a successful login ends the pause.
+- How long it waits for you: `VERIFY_WAIT_MINUTES` in `.env` (default 3). It continues by itself as soon as you finish.
 - To forget the saved login and any pause: `npm run reset-session`.
 - Keep the schedule at 10-15 minutes; a 1-minute interval is what triggers the prompts.

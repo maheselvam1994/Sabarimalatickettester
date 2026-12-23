@@ -18,11 +18,30 @@ const STATE_FILE = '.state/last.json';
 const SESSION_FILE = '.session/storage.json'; // saved cookies so we log in rarely (git-ignored)
 const VERIFY_FILE = '.state/verify.json';      // set when the portal asked for human verification
 const PAUSE_MIN = Number(process.env.VERIFY_PAUSE_MINUTES || 180);
+const WAIT_MIN = Number(process.env.VERIFY_WAIT_MINUTES || 3); // how long to wait for you to finish a verification
+const HUMAN_RE = /otp|captcha|verification code|human verification|verify (that )?you('| a)re (a )?human|are you human|i'?m not a robot/i;
 const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 
 type Cell = { day: number; color: string; green: boolean; disabled: boolean };
 
 const log = (m: string) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${m}`);
+
+// Portal wants a person (OTP/CAPTCHA/human check). We never solve it: alert, bring the window forward, wait for you.
+async function askHuman(page: Page, where: string) {
+  // Remember it: scheduled runs then pause instead of logging in again every few minutes.
+  fs.mkdirSync('.state', { recursive: true });
+  fs.writeFileSync(VERIFY_FILE, JSON.stringify({ at: new Date().toISOString() }));
+  log(`human verification needed (${where}); waiting up to ${WAIT_MIN} min for you`);
+  await notify(`Sabarimala: human verification needed. Open the browser window and complete it within ${WAIT_MIN} minutes.`, { urgent: true }).catch(() => {});
+  if (!HEADED) die('login needs OTP/CAPTCHA or was rejected; cannot continue unattended');
+  try {
+    const session = await page.context().newCDPSession(page);
+    const window = await session.send('Browser.getWindowForTarget');
+    await session.send('Browser.setWindowBounds', { windowId: window.windowId, bounds: { left: 50, top: 50, width: 1366, height: 900 } });
+    await session.detach();
+  } catch { /* window stays where it is */ }
+  await page.bringToFront().catch(() => {});
+}
 
 function die(msg: string): never {
   throw new Error(msg); // handled once at the bottom so failures can be reported
@@ -49,7 +68,13 @@ async function login(page: Page, user = process.env.PORTAL_USERNAME, pass = proc
   }
   if (reuse) await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
   const pwd = page.locator('input[type="password"]').first();
-  await pwd.waitFor({ state: 'visible', timeout: 30_000 });
+  const formShown = await pwd.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true).catch(() => false);
+  if (!formShown) {
+    // A verification page can appear before the login form; wait for the person to finish it.
+    if (!(await page.getByText(HUMAN_RE).first().isVisible().catch(() => false))) die('login page did not load');
+    await askHuman(page, 'before the login form');
+    await pwd.waitFor({ state: 'visible', timeout: WAIT_MIN * 60_000 }).catch(() => die('verification not completed in time'));
+  }
   const userInput = page
     .locator('input[type="email"], input[type="text"], input[type="tel"], input:not([type])')
     .first();
@@ -63,24 +88,14 @@ async function login(page: Page, user = process.env.PORTAL_USERNAME, pass = proc
   ]).catch(() => {});
   log('login submitted');
 
-  // Never try to defeat OTP/CAPTCHA. Locally you can complete it by hand; in the cloud we stop.
-  const needsHuman = await page
-    .getByText(/otp|captcha|verification code|human verification|verify (that )?you('| a)re (a )?human|are you human|i'?m not a robot/i)
-    .first()
-    .isVisible()
-    .catch(() => false);
+  // Never try to defeat OTP/CAPTCHA. Locally you can complete it by hand; unattended we stop.
+  const needsHuman = await page.getByText(HUMAN_RE).first().isVisible().catch(() => false);
   const stillOnLogin = await pwd.isVisible().catch(() => false);
   if (needsHuman || stillOnLogin) {
-    // Remember it: scheduled runs then pause instead of logging in again every few minutes.
-    fs.mkdirSync('.state', { recursive: true });
-    fs.writeFileSync(VERIFY_FILE, JSON.stringify({ at: new Date().toISOString() }));
-    await notify('Sabarimala: login needs your attention. Complete the OTP or CAPTCHA in the browser window.', { urgent: true }).catch(() => {});
-    if (!HEADED) die('login needs OTP/CAPTCHA or was rejected; cannot continue unattended');
-    const session = await page.context().newCDPSession(page);
-    const window = await session.send('Browser.getWindowForTarget');
-    await session.send('Browser.setWindowBounds', { windowId: window.windowId, bounds: { left: 50, top: 50, width: 1366, height: 900 } });
-    await page.waitForURL((url) => !/login/i.test(url.hash), { timeout: 180_000 }).catch(() => die('login not completed'));
-    await session.detach();
+    await askHuman(page, 'after sign-in');
+    await page.waitForURL((url) => !/login/i.test(url.hash), { timeout: WAIT_MIN * 60_000 })
+      .catch(() => die('login not completed (verification not finished in time)'));
+    log('verification completed, continuing');
   }
 }
 
