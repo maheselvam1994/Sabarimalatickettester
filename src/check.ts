@@ -47,9 +47,9 @@ function die(msg: string): never {
   throw new Error(msg); // handled once at the bottom so failures can be reported
 }
 
-// The portal shows an "Important / Click-Here" pop-up over the login form: close it, then scroll back to the top.
+// The portal shows an "Important" pop-up (button "Click-Here", now "OK") over the login form: close it, then scroll back to the top.
 async function dismissPopup(page: Page) {
-  const btn = page.getByRole('button', { name: /click.?here/i }).first();
+  const btn = page.getByRole('button', { name: /click.?here|^\s*ok\s*$/i }).first();
   const shown = await btn.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true).catch(() => false);
   if (shown) {
     await btn.click().catch(() => {});
