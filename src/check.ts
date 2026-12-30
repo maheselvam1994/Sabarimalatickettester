@@ -47,6 +47,17 @@ function die(msg: string): never {
   throw new Error(msg); // handled once at the bottom so failures can be reported
 }
 
+// The portal shows an "Important / Click-Here" pop-up over the login form: close it, then scroll back to the top.
+async function dismissPopup(page: Page) {
+  const btn = page.getByRole('button', { name: /click.?here/i }).first();
+  const shown = await btn.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true).catch(() => false);
+  if (shown) {
+    await btn.click().catch(() => {});
+    await btn.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
+  }
+  await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+}
+
 async function login(page: Page, user = process.env.PORTAL_USERNAME, pass = process.env.PORTAL_PASSWORD, reuse = false) {
   if (!user || !pass) die('PORTAL_USERNAME / PORTAL_PASSWORD not set');
 
@@ -67,6 +78,7 @@ async function login(page: Page, user = process.env.PORTAL_USERNAME, pass = proc
     die(`site returned HTTP ${resp.status()} (likely geo/bot blocked from this network)`);
   }
   if (reuse) await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+  await dismissPopup(page);
   const pwd = page.locator('input[type="password"]').first();
   const formShown = await pwd.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true).catch(() => false);
   if (!formShown) {
