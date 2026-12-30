@@ -19,7 +19,7 @@ const SESSION_FILE = '.session/storage.json'; // saved cookies so we log in rare
 const VERIFY_FILE = '.state/verify.json';      // set when the portal asked for human verification
 const PAUSE_MIN = Number(process.env.VERIFY_PAUSE_MINUTES || 180);
 const WAIT_MIN = Number(process.env.VERIFY_WAIT_MINUTES || 3); // how long to wait for you to finish a verification
-const HUMAN_RE = /otp|captcha|verification code|human verification|verify (that )?you('| a)re (a )?human|are you human|i'?m not a robot/i;
+const HUMAN_RE = /otp|confirm you are human|complete the security check|you are not a bot|captcha|verification code|human verification|verify (that )?you('| a)re (a )?human|are you human|i'?m not a robot/i;
 const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 
 type Cell = { day: number; color: string; green: boolean; disabled: boolean };
@@ -73,9 +73,19 @@ async function login(page: Page, user = process.env.PORTAL_USERNAME, pass = proc
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }).catch(() => {});
   }
 
-  const resp = await page.goto(URL_, { waitUntil: 'domcontentloaded', timeout: 45_000 });
-  if (resp && resp.status() >= 400) {
-    die(`site returned HTTP ${resp.status()} (likely geo/bot blocked from this network)`);
+  let status = 0;
+  try {
+    status = (await page.goto(URL_, { waitUntil: 'domcontentloaded', timeout: 45_000 }))?.status() ?? 0;
+  } catch (e) {
+    if (!/ERR_HTTP_RESPONSE_CODE_FAILURE/.test(String(e))) throw e;
+    status = 405; // error status served by the portal's security check
+  }
+  if (status >= 400) {
+    // The portal's security check ("confirm you are human") answers with an error status; that is handled below.
+    await page.waitForTimeout(1_500);
+    if (!(await page.getByText(HUMAN_RE).first().isVisible().catch(() => false))) {
+      die(`site returned HTTP ${status} (likely geo/bot blocked from this network)`);
+    }
   }
   if (reuse) await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
   await dismissPopup(page);
