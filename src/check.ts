@@ -82,8 +82,10 @@ async function login(page: Page, user = process.env.PORTAL_USERNAME, pass = proc
   }
   if (status >= 400) {
     // The portal's security check ("confirm you are human") answers with an error status; that is handled below.
-    await page.waitForTimeout(1_500);
-    if (!(await page.getByText(HUMAN_RE).first().isVisible().catch(() => false))) {
+    // The security page renders a moment after load; give it up to 6 s before deciding it is a plain block.
+    const seen = async () => page.getByText(HUMAN_RE).first().isVisible().catch(() => false);
+    for (let i = 0; i < 12 && !(await seen()); i++) await page.waitForTimeout(500);
+    if (!(await seen())) {
       die(`site returned HTTP ${status} (likely geo/bot blocked from this network)`);
     }
   }
